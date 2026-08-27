@@ -1,0 +1,164 @@
+<mujoco model="sea_leg">
+  <compiler angle="radian" meshdir="meshes" autolimits="true"/>
+  <option timestep="0.001" cone="elliptic" impratio="100"/>
+
+  <default>
+    <general biastype="affine"
+             gainprm="0 0 0 0 0 0 0 0 0 0"
+             biasprm="0 0 0 0 0 0 0 0 0 0"
+             forcerange="-40 40"/>
+
+      <!-- common leg defaults -->
+      <default class="leg">
+        <geom friction="0.6" margin="0.001" condim="1"/>
+        <!-- default rotation axis for all joints: pitch about world-y -->
+        <joint axis="0 1 0" damping="2" armature="0.01" frictionloss="0.2"/>
+
+      <!-- hip joint/actuator defaults -->
+      <default class="hip">
+        <joint range="-1.5 1.5"/>
+        <general forcerange="-23.7 23.7"/>
+      </default>
+
+      <!-- SEA motor (rotor) side of the knee -->
+      <default class="knee_motor">
+        <joint range="-2.818 0.0" damping="0.1" armature="0.05"/>
+        <general forcerange="-35.55 35.55"/>
+      </default>
+
+      <!-- SEA load (output) side of the knee -->
+      <default class="knee_load">
+        <joint range="-0.14 0.14" damping="0.05" armature="0.0"/>
+      </default>
+
+      <!-- visuals -->
+      <default class="visual">
+        <geom type="mesh" contype="0" conaffinity="0" group="2" material="dark"/>
+      </default>
+        
+      <!-- collisions -->
+      <default class="collision">
+        <geom group="3"/>
+      </default>
+    </default>
+  </default>
+
+  <asset>
+    <material name="dark" rgba="0.2 0.2 0.2 1"/>
+    <mesh name="thigh" file="thigh.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="calf"  file="calf.stl"  scale="0.001 0.001 0.001"/>
+    <mesh name="foot" file="foot.stl" scale="0.0001 0.0001 0.0001"/>
+    <mesh name="test_stand" file="test_stand.stl" scale="0.001 0.001 0.001"/>
+        <!-- sky + ground -->
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="512"/>
+    <texture name="groundplane" type="2d" builtin="checker" mark="edge" markrgb="0.8 0.8 0.8"
+             rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3" width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
+
+  </asset>
+
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <rgba haze="0.15 0.25 0.35 1"/>
+    <global azimuth="120" elevation="-20"/>
+  </visual>
+
+
+  <worldbody>
+
+    <camera name="closeup" pos="1.2 -1.2 0.8" xyaxes="1 1 0 -0.3 0.3 1"/>
+
+    <light name="spotlight" mode="targetbodycom" target="thigh" pos="0 -1 2"/>
+    <light name="top" pos="0 0 2" dir="0 0 -1" directional="true"/>
+    <geom name="floor" type="plane" size="0 0 0.05" material="groundplane"
+          condim="3" friction="0.8 0.02 0.01"/>
+
+    <body name="base" pos="0 0 0.7" childclass="leg">
+      <!-- TEMPORARY: base joint/geom remove when integrating into RL env -->
+      <!-- <joint name="base_free" type="free"/>
+      <geom type="sphere" size="0.001" mass="0.001" contype="0" conaffinity="0" rgba="0 0 0 0"/> -->
+      <body name = "test_stand" pos = "0 0 0 " quat = "0 0.7071068 0.7071068 0">
+        <inertial pos="-0.03967 -0.00279 0.02510" mass="1.51056"
+            fullinertia="0.00326050999 0.00267442367 0.00184058087 0.00001317494 0.00008391112 -0.00002063845"/>
+        <geom class="visual" mesh="test_stand" rgba="0.8 0.8 0.8 1"/>
+
+
+        <!-- thigh -->
+        <body name="thigh" pos="0 -0.003 0.407" quat = "0 0.7071068 0.7071068 0">
+          <inertial pos="-0.0077 0.04035 -0.23778" mass="1.55877"
+            fullinertia="0.01677757608 0.01735910624 0.00199561253 -0.00005822200 0.00130714906 0.00000333331"/>
+          <joint name="hip_joint" class="hip" pos="0 0 0.37" axis = "0 -1 0"/>
+          <geom class="visual" mesh="thigh" rgba="0.8 0.8 0.8 1"/>
+
+          <!-- SEA KNEE: motor (rotor) side  -->
+          <body name="motor_calf" pos="0 0 0">
+            <!-- rotor inertia only (small mass, this is the motor side) -->
+            <inertial pos="0 0 0" mass="0.01" diaginertia="0.0001 0.0001 0.0001"/>
+            <joint name="knee_motor_joint" class="knee_motor" pos="-0.017 -0.08 0.07" axis ="0 -1 0"/>
+            <geom pos = "-0.017 0 0.07" type="sphere" size="0.01" rgba="0 1 0 1" contype="0" conaffinity="0"/>
+          </body>
+
+          <!-- SEA KNEE: load (output) side -> calf + foot -->
+          <body name="calf" pos="-0.017 0.005 -0.288" quat="0 0 0 1">
+            <inertial pos="-0.16874 -0.02615 -0.22428" mass="1.79416"
+              fullinertia="0.01237952561 0.01200874278 0.00249075388 -0.00001370760 0.00012710569 -0.00199619099"/>
+            <joint name="knee_load_joint" class="knee_load" pos="0 0 0.358"/>
+            <geom class="visual" mesh="calf"/>
+
+            <!-- FOOT -->
+            <!-- foot is 0.3 m down the calf rotation axis; no joint => fixed ankle -->
+            <body name="foot" pos="0 -0.0325 .0575" quat="0.7071068 0.7071068 0 0">
+              <inertial pos="0.01663 0.00084 -0.00750" mass="0.10440"
+                fullinertia="1.432739e-05 1.029005e-04 1.125194e-04 3.375050e-06 -4.760000e-09 -5.480000e-09"/>
+              <geom class="visual" mesh="foot"/>
+              <!-- Three contact points at triangle tips -->
+              <geom name="foot_col_front" class="collision" type="capsule" size="0.005 0.015"
+                    pos="-.08 -.0368 0.005" rgba="0 1 0 0.4"
+                    contype="1" conaffinity="1" condim="6"
+                    friction="0.8 0.02 0.01" solimp="0.9 0.95 0.001"/>
+              <geom name="foot_col_back" class="collision" type="capsule" size="0.005 0.015"
+                    pos="0.06 -0.0368 0.005" rgba="0 0 1 0.4"
+                    contype="1" conaffinity="1" condim="6"
+                    friction="0.8 0.02 0.01" solimp="0.9 0.95 0.001"/>          
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <tendon>
+    <fixed name="knee_sea_spring" stiffness="0.1" damping="0.5" springlength="0">
+      <joint joint="knee_motor_joint" coef="1"/>
+      <joint joint="knee_load_joint"  coef="-1"/>
+    </fixed>
+  </tendon>
+
+  <actuator>
+    <general class="hip"         name="hip_joint"        joint="hip_joint"/>
+    <!-- Motor drives the rotor side; torque flows through the SEA spring to the load -->
+    <general class="knee_motor"  name="knee_motor_joint" joint="knee_motor_joint"/>
+  </actuator>
+
+  <sensor>
+    <!-- encoders: motor-side and load-side knee angles let you measure SEA deflection -->
+    <jointpos name="hip_pos"          joint="hip_joint"/>
+    <jointpos name="knee_motor_pos"   joint="knee_motor_joint"/>
+    <jointpos name="knee_load_pos"    joint="knee_load_joint"/>
+    <jointvel name="hip_vel"          joint="hip_joint"/>
+    <jointvel name="knee_motor_vel"   joint="knee_motor_joint"/>
+    <jointvel name="knee_load_vel"    joint="knee_load_joint"/>
+    <!-- spring force = SEA output torque proxy -->
+    <tendonpos name="sea_deflection"  tendon="knee_sea_spring"/>
+    <tendonvel name="sea_deflection_vel" tendon="knee_sea_spring"/>
+  </sensor>
+
+  <visual>
+  <scale jointlength="0.25" jointwidth="0.01"/>
+  </visual>
+
+  <keyframe>
+    <key name="tilted" qpos="0.57 0 -0.14"/>
+  </keyframe>
+
+</mujoco>
